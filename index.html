@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="일기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<title>일기</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --box: rgba(120, 120, 128, .1);
+  --glass: rgba(250, 250, 252, .68); --edge: rgba(0, 0, 0, .09); --knob: #ffffff;
+  --sun: #d70015; --sat: #0060df; --on-dark-pink: #ffb3ad; --on-dark-blue: #a8d4ff; --day-weekday: #a3a3a8; --size: 18px;
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #000000; --text: #f5f5f7; --muted: #98989d; --box: rgba(120, 120, 128, .24);
+  --glass: rgba(44, 44, 46, .68); --edge: rgba(255, 255, 255, .13); --knob: #d1d1d6;
+  --sun: #ff6961; --sat: #6cb4ff; --on-dark-pink: #c81e1e; --on-dark-blue: #0058c7; --day-weekday: #77777d;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg); color: var(--text); transition: background .3s, color .3s;
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font: 16px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+
+header { position: relative; z-index: 3; display: flex; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 4px; }
+.icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; transition: background .2s; }
+.icon[aria-expanded=true] { background: var(--box); }
+.icon svg { width: 25px; height: 25px; }
+
+/* 날짜를 좌우로 넘기는 영역 */
+.stage { position: relative; flex: 1; min-height: 0; }
+#pager { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+#pager::-webkit-scrollbar { display: none; }
+.day { flex: 0 0 100%; height: 100%; scroll-snap-align: start; padding: 8px 20px calc(20px + env(safe-area-inset-bottom)); }
+.sheet { height: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.sheet h1 { margin: 0 4px; font-size: calc(var(--size) * 1.25); line-height: 1.35; font-weight: 700; text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sheet h1.date-title { line-height: 0; font-size: 0; margin: 0 4px; }
+.date-title canvas { display: block; }
+.sheet textarea {
+  flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; border-radius: 22px; padding: 20px;
+  background: var(--box); color: inherit; font: inherit; font-size: var(--size); line-height: 1.75; overscroll-behavior-y: contain;
+}
+.arrow { display: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 860px) {
+  .arrow { display: grid; place-items: center; position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; color: var(--muted); opacity: .6; }
+  .arrow:hover { background: var(--box); opacity: 1; }
+  .arrow svg { width: 22px; height: 22px; }
+  .arrow:disabled { visibility: hidden; }
+  #prev { left: 14px; } #next { right: 14px; }
+}
+
+/* 달력 */
+#calendar {
+  position: fixed; inset: 0; z-index: 2; background: var(--bg); overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(64px + env(safe-area-inset-top)) 20px 60px; opacity: 0; visibility: hidden; transform: translateY(14px);
+  transition: opacity .25s, transform .25s, visibility .25s;
+}
+#calendar.open { opacity: 1; visibility: visible; transform: none; }
+.calendar-open header { background: var(--bg); }
+.year { max-width: 440px; margin: 0 auto; }
+.year h2 { font-size: 2rem; line-height: 1.2; margin: 8px 6px 20px; }
+.month { margin-bottom: 34px; scroll-margin-top: 72px; }
+.month h3 { font-size: 1.2rem; margin: 0 6px 8px; }
+.cells { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; row-gap: 4px; }
+.cells span { font-size: .75rem; color: var(--muted); padding: 4px 0; }
+.cells button { width: 42px; height: 42px; border-radius: 50%; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.cells button:hover { background: var(--box); }
+/* 날짜 색: 토 파랑 / 일·공휴일 빨강(토요일 공휴일은 빨강을 우선), 오늘은 색 대신 굵게 */
+.cells button:not(.cal-sun):not(.cal-sat):not(.written) { color: var(--day-weekday); }
+.cells .cal-sat { color: var(--sat); }
+.cells .cal-sun { color: var(--sun); }
+.cells .today { font-weight: 800; }
+.cells .today:not(.cal-sun):not(.cal-sat) { color: var(--text); font-weight: 700; }
+.cells .written, .cells .written:hover { background: var(--text); color: #fff; font-weight: 600; }
+[data-theme=dark] .cells .written, [data-theme=dark] .cells .written:hover { color: #000; }
+.cells .written.cal-sun { color: var(--on-dark-pink); }
+.cells .written.cal-sat { color: var(--on-dark-blue); }
+
+/* 메뉴 */
+#menu {
+  position: fixed; z-index: 4; top: calc(60px + env(safe-area-inset-top)); right: 14px;
+  width: clamp(270px, 42vw, 620px); min-height: 42vh; max-height: calc(100vh - 80px); overflow-y: auto;
+  display: flex; flex-direction: column; justify-content: space-evenly; gap: 22px; padding: 24px;
+  background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--edge); border-radius: 26px; box-shadow: 0 14px 44px rgba(0, 0, 0, .16);
+  transform-origin: top right; transform: scale(.92); opacity: 0; visibility: hidden; transition: transform .22s, opacity .22s, visibility .22s;
+}
+#menu.open { transform: none; opacity: 1; visibility: visible; }
+.themes { display: flex; justify-content: center; gap: 20px; }
+.themes button { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.themes svg { width: 29px; height: 29px; }
+.themes [aria-pressed=true] { background: var(--text); color: var(--bg); }
+/* 글씨 크기: 좁은 3칸 세그먼트(작게·보통·크게) — 점이 클수록 글씨가 커짐 */
+.sizes { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.sizes .s { font-size: 12px; color: var(--muted); line-height: 1; } .sizes .l { font-size: 19px; color: var(--muted); line-height: 1; }
+#sizeSteps { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: var(--box); }
+#sizeSteps button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
+#sizeSteps i { display: block; border-radius: 50%; background: var(--muted); opacity: .55; }
+#sizeSteps button:nth-child(1) i { width: 5px; height: 5px; }
+#sizeSteps button:nth-child(2) i { width: 8px; height: 8px; }
+#sizeSteps button:nth-child(3) i { width: 11px; height: 11px; }
+#sizeSteps button[aria-pressed=true] { background: var(--text); }
+#sizeSteps button[aria-pressed=true] i { background: var(--bg); opacity: 1; }
+.backup { display: flex; justify-content: center; gap: 10px; font-size: .875rem; }
+.backup button { padding: 9px 16px; border-radius: 99px; background: var(--box); }
+#notice { position: fixed; z-index: 5; left: 50%; bottom: 32px; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 10px 18px; border-radius: 20px; background: var(--text); color: var(--bg); font-size: .875rem; }
+#notice:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="icon" id="calBtn" aria-label="달력" aria-expanded="false" aria-controls="calendar">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    </button>
+    <button class="icon" id="menuBtn" aria-label="메뉴" aria-expanded="false" aria-controls="menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+  <main class="stage" id="stage">
+    <div id="pager"></div>
+    <button class="arrow" id="prev" aria-label="이전 날"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="arrow" id="next" aria-label="다음 날"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </main>
+</div>
+<div id="calendar" role="region" aria-label="달력"></div>
+<div id="menu" role="group" aria-label="설정">
+  <div class="themes">
+    <button id="light" aria-label="라이트 모드"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></button>
+    <button id="dark" aria-label="다크 모드"><svg viewBox="0 0 24 24"><path d="M20 14.2A8.3 8.3 0 0 1 9.8 4 8.3 8.3 0 1 0 20 14.2z"/></svg></button>
+  </div>
+  <div class="sizes">
+    <span class="s" aria-hidden="true">Aa</span>
+    <div id="sizeSteps" role="group" aria-label="글씨 크기">
+      <button type="button" aria-label="작게"><i></i></button><button type="button" aria-label="보통"><i></i></button><button type="button" aria-label="크게"><i></i></button>
+    </div>
+    <span class="l" aria-hidden="true">Aa</span>
+  </div>
+  <div class="backup"><button id="export">백업 저장</button><button id="import">불러오기</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+</div>
+<div id="notice" role="status"></div>
+
+<script>
+const KEY = "my-diary-v1", SETTINGS = "my-diary-settings";
+document.title = "일기";
+const SIZES = [16, 19, 23]; // 글씨 크기 3단계: 작게·보통·크게
+const FIRST_YEAR = 2027, DAY = 864e5;
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const keyOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const now = new Date();
+const today = keyOf(now.getFullYear(), now.getMonth(), now.getDate());
+
+let noticeTimer;
+function notify(msg, stay) {
+  clearTimeout(noticeTimer);
+  $("notice").textContent = msg;
+  if (!stay) noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 3000);
+}
+
+/* 저장 */
+function read(key) {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(key);
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    // 읽을 수 없는 데이터는 덮어쓰기 전에 따로 보관
+    try { if (raw) localStorage.setItem(`${key}-damaged-${Date.now()}`, raw); } catch {}
+    return {};
+  }
+}
+function write(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+let entries = read(KEY);
+const written = key => !!(entries[key] && entries[key].text && entries[key].text.trim());
+let saveFailed = false;
+function save(key, text) {
+  entries = read(KEY);
+  if (text.trim()) entries[key] = { ...entries[key], text, updated: Date.now() };
+  else delete entries[key];
+  if (!write(KEY, entries)) { saveFailed = true; notify("저장하지 못했어요. 내용을 복사해 두세요.", true); }
+  else if (saveFailed) { saveFailed = false; notify("다시 저장됐어요."); }
+}
+
+/* 날짜 넘기기: 가까운 날짜만 실제로 그립니다 */
+const startYear = Math.min(FIRST_YEAR, now.getFullYear(), ...Object.keys(entries).map(k => +k.slice(0, 4)).filter(Boolean));
+const endYear = Math.max(FIRST_YEAR, now.getFullYear());
+const start = Date.UTC(startYear, 0, 1);
+const total = Math.round((Date.UTC(endYear + 1, 0, 1) - start) / DAY);
+const indexOf = key => { const [y, m, d] = key.split("-").map(Number); return Math.round((Date.UTC(y, m - 1, d) - start) / DAY); };
+const dateAt = i => new Date(start + i * DAY);
+const pager = $("pager"), slides = [], live = new Map();
+for (let i = 0; i < total; i++) {
+  const s = document.createElement("section");
+  s.className = "day"; slides.push(s);
+}
+pager.append(...slides);
+
+// 날짜 제목을 조합된 글꼴로 canvas에 그립니다. 글씨 크기·테마가 바뀌면 다시 그립니다.
+function drawTitle(c, label) {
+  const cs = getComputedStyle(document.documentElement), dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const size = parseFloat(cs.getPropertyValue("--size")) * 1.25;
+  // 본문과 같은 글꼴 스택(--font)을 그대로 씁니다. root의 fontFamily에는 상속값이 없어 직접 읽어야 해요.
+  const family = (cs.getPropertyValue("--font").trim()) || "-apple-system, sans-serif";
+  const font = `700 ${size}px ${family}`;
+  const ctx = c.getContext("2d");
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(label).width) + 2, hgt = Math.ceil(size * 1.4);
+  c.width = Math.round(w * dpr); c.height = Math.round(hgt * dpr);
+  c.style.width = w + "px"; c.style.height = hgt + "px";
+  ctx.scale(dpr, dpr);
+  ctx.font = font; ctx.fillStyle = cs.getPropertyValue("--text").trim() || "#1d1d1f";
+  ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  ctx.fillText(label, 1, hgt / 2);
+}
+function redrawTitles() {
+  for (const { h } of live.values()) if (h) drawTitle(h.querySelector("canvas"), h.getAttribute("aria-label"));
+}
+let current = -1, width = 0;
+function fill(i) {
+  if (live.has(i)) return;
+  const d = dateAt(i), key = keyOf(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const label = `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${"일월화수목금토"[d.getUTCDay()]})`;
+  const sheet = document.createElement("div"), h = document.createElement("h1"), t = document.createElement("textarea");
+  sheet.className = "sheet"; h.textContent = label;
+  // iOS는 화면의 글자에서 날짜를 찾아 밑줄을 붙이고 캘린더 앱으로 연결합니다.
+  // 그래서 날짜 제목은 글자가 아니라 그림(canvas)으로 그려 날짜로 감지되지 않게 합니다.
+  h.textContent = "";
+  h.classList.add("date-title");
+  h.setAttribute("role", "heading"); h.setAttribute("aria-level", "1"); h.setAttribute("aria-label", label);
+  const c = document.createElement("canvas"); c.setAttribute("aria-hidden", "true");
+  drawTitle(c, label); h.append(c);
+  t.value = entries[key] ? entries[key].text : "";
+  t.setAttribute("aria-label", `${label} 일기`);
+  t.oninput = () => save(key, t.value);
+  sheet.append(h, t);
+  slides[i].append(sheet);
+  live.set(i, { key, t, h });
+}
+function show(i) {
+  if (i === current) return;
+  if (live.has(current)) live.get(current).t.blur();
+  current = i;
+  for (let n = Math.max(0, i - 3); n <= Math.min(total - 1, i + 3); n++) fill(n);
+  for (const [n, page] of live) {
+    if (Math.abs(n - i) > 6) { slides[n].replaceChildren(); live.delete(n); }
+    else page.t.tabIndex = n === i ? 0 : -1;
+  }
+  $("prev").disabled = i === 0;
+  $("next").disabled = i === total - 1;
+}
+function jump(i) {
+  show(i);
+  width = pager.clientWidth;
+  pager.scrollTo({ left: i * width, behavior: "instant" });
+}
+function step(n) {
+  const i = Math.min(total - 1, Math.max(0, current + n));
+  pager.scrollTo({ left: i * pager.clientWidth, behavior: "smooth" });
+}
+pager.addEventListener("scroll", () => {
+  if (!width || pager.clientWidth !== width) return; // 창 크기가 바뀌는 중
+  show(Math.min(total - 1, Math.max(0, Math.round(pager.scrollLeft / width))));
+}, { passive: true });
+addEventListener("resize", () => { if (pager.clientWidth !== width) jump(current); redrawTitles(); });
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+
+/* 달력 */
+// 대한민국 공휴일. 우주항공청 2027년 월력요항(2026-06-29) 기준 — 임시공휴일·선거일이 정해지면 아래에 날짜를 추가
+const HOLIDAYS = {
+  2027: {
+    "01-01": "1월 1일", "02-06": "설날 연휴", "02-07": "설날", "02-08": "설날 연휴", "02-09": "대체공휴일(설날)",
+    "03-01": "삼일절", "05-01": "노동절", "05-03": "대체공휴일(노동절)", "05-05": "어린이날",
+    "05-13": "부처님 오신 날", "06-06": "현충일", "07-17": "제헌절", "07-19": "대체공휴일(제헌절)",
+    "08-15": "광복절", "08-16": "대체공휴일(광복절)", "09-14": "추석 연휴", "09-15": "추석", "09-16": "추석 연휴",
+    "10-03": "개천절", "10-04": "대체공휴일(개천절)", "10-09": "한글날", "10-11": "대체공휴일(한글날)",
+    "12-25": "성탄절", "12-27": "대체공휴일(성탄절)",
+  },
+};
+function drawCalendar() {
+  const box = $("calendar");
+  box.replaceChildren();
+  let target = null;
+  const view = dateAt(current);
+  for (let y = startYear; y <= endYear; y++) {
+    const year = document.createElement("section"), h2 = document.createElement("h2");
+    year.className = "year"; h2.textContent = `${y}년`; year.append(h2);
+    for (let m = 0; m < 12; m++) {
+      const month = document.createElement("div"), h3 = document.createElement("h3"), cells = document.createElement("div");
+      month.className = "month"; h3.textContent = `${m + 1}월`; cells.className = "cells";
+      for (const w of "일월화수목금토") { const s = document.createElement("span"); s.textContent = w; cells.append(s); }
+      const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      for (let d = 1; d <= last; d++) {
+        const key = keyOf(y, m, d), b = document.createElement("button");
+        b.textContent = d;
+        if (d === 1) b.style.gridColumnStart = new Date(Date.UTC(y, m, 1)).getUTCDay() + 1;
+        const wd = new Date(Date.UTC(y, m, d)).getUTCDay(), holiday = (HOLIDAYS[y] || {})[key.slice(5)];
+        // 빨간날(일요일·공휴일)이 파란날(토요일)보다 먼저 — 토요일 공휴일은 빨간색
+        b.className = [holiday || wd === 0 ? "cal-sun" : wd === 6 ? "cal-sat" : "", written(key) && "written", key === today && "today", ].filter(Boolean).join(" ");
+        b.setAttribute("aria-label", `${m + 1}월 ${d}일${holiday ? ` ${holiday}` : ""}${written(key) ? ", 일기 있음" : ""}`);
+        b.onclick = () => { jump(indexOf(key)); toggleCalendar(false); };
+        cells.append(b);
+      }
+      month.append(h3, cells); year.append(month);
+      if (y === view.getUTCFullYear() && m === view.getUTCMonth() && m > 0) target = month;
+    }
+    box.append(year);
+  }
+  box.scrollTop = 0;
+  if (target) target.scrollIntoView({ block: "start" });
+}
+let calendarOpen = false, menuOpen = false;
+function toggleCalendar(open) {
+  calendarOpen = open;
+  if (open) { toggleMenu(false); drawCalendar(); }
+  $("calendar").classList.toggle("open", open);
+  document.body.classList.toggle("calendar-open", open);
+  $("stage").inert = open;
+  $("calBtn").setAttribute("aria-expanded", open);
+}
+$("calBtn").onclick = () => toggleCalendar(!calendarOpen);
+
+/* 메뉴 */
+function toggleMenu(open) {
+  menuOpen = open;
+  $("menu").classList.toggle("open", open);
+  $("menuBtn").setAttribute("aria-expanded", open);
+}
+$("menuBtn").onclick = () => toggleMenu(!menuOpen);
+document.addEventListener("pointerdown", e => {
+  if (menuOpen && !$("menu").contains(e.target) && !$("menuBtn").contains(e.target)) toggleMenu(false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (menuOpen) toggleMenu(false); else if (calendarOpen) toggleCalendar(false); }
+  if (calendarOpen || menuOpen || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+});
+
+const settings = { theme: "light", size: 2, ...read(SETTINGS) };
+// 예전 5단계로 저장된 값(1~5)을 3단계로 바꿈
+if (settings.size > 3) settings.size = 3; else if (settings.size < 1) settings.size = 1;
+function applySettings() {
+  const dark = settings.theme === "dark", root = document.documentElement;
+  root.dataset.theme = dark ? "dark" : "light";
+  root.style.setProperty("--size", `${SIZES[settings.size - 1] || SIZES[1]}px`);
+  document.querySelector("meta[name=theme-color]").content = dark ? "#000000" : "#ffffff";
+  $("light").setAttribute("aria-pressed", !dark);
+  $("dark").setAttribute("aria-pressed", dark);
+  redrawTitles();
+  const steps = $("sizeSteps").children;
+  for (let i = 0; i < steps.length; i++) steps[i].setAttribute("aria-pressed", i + 1 === settings.size);
+}
+[...$("sizeSteps").children].forEach((b, i) => b.onclick = () => change("size", i + 1));
+function change(name, value) { settings[name] = value; applySettings(); write(SETTINGS, settings); }
+$("light").onclick = () => change("theme", "light");
+$("dark").onclick = () => change("theme", "dark");
+
+/* 백업 */
+function refresh() {
+  for (const { key, t } of live.values()) {
+    const text = entries[key] ? entries[key].text : "";
+    if (t.value !== text) t.value = text;
+  }
+  if (calendarOpen) drawCalendar();
+}
+$("export").onclick = () => {
+  entries = read(KEY);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" }));
+  a.download = `일기-백업-${today}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    entries = read(KEY);
+    let n = 0;
+    for (const [k, e] of Object.entries(data)) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !e || typeof e.text !== "string" || !e.text.trim()) continue;
+      const updated = Number(e.updated) || 0;
+      // 같은 날짜가 있으면 더 최근에 고친 일기를 남깁니다
+      if (entries[k] && (entries[k].updated || 0) >= updated) continue;
+      entries[k] = { ...e, updated }; n++;
+    }
+    const ok = write(KEY, entries);
+    if (!ok) entries = read(KEY);
+    refresh();
+    notify(ok ? `일기 ${n}편을 불러왔어요.` : "저장 공간이 부족해 불러오지 못했어요.");
+  } catch { notify("일기 백업 파일이 아니에요."); }
+  $("file").value = "";
+};
+addEventListener("storage", e => { if (e.key === KEY) { entries = read(KEY); refresh(); } });
+
+/* 오래 열어둔 채 날짜가 바뀌면 새 오늘로 */
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const d = new Date();
+  if (!saveFailed && Date.now() - hiddenAt > 18e5 && keyOf(d.getFullYear(), d.getMonth(), d.getDate()) !== today) location.reload();
+});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+applySettings();
+jump(indexOf(today));
+</script>
+</body>
+</html>
